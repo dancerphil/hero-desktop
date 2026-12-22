@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Box, Flex, Stack } from '@mantine/core';
 import { BarPlayer } from './BarPlayer';
-import { ModalSetting } from './ModalSetting';
 import { PanelFavorite } from './PanelFavorite';
 import { PanelHistory } from './PanelHistory';
 import { PanelRoam } from './PanelRoam';
@@ -10,7 +9,6 @@ import { SidebarNav } from './SidebarNav';
 import { useMusicStore } from './store';
 
 export const App = () => {
-    const [settingOpened, setSettingOpened] = useState(false);
     const tab = useMusicStore(state => state.tab);
     const loadFavorites = useMusicStore(state => state.loadFavorites);
     const loadHistory = useMusicStore(state => state.loadHistory);
@@ -42,7 +40,7 @@ export const App = () => {
     return (
         <Stack h="100vh" gap={0}>
             <Flex flex={1} style={{ minHeight: 0 }}>
-                <SidebarNav onOpenSettings={() => setSettingOpened(true)} />
+                <SidebarNav />
                 <Box flex={1} style={{ minWidth: 0, height: '100%' }}>
                     {tab === 'roam' && <PanelRoam />}
                     {tab === 'search' && <PanelSearch />}
@@ -51,7 +49,6 @@ export const App = () => {
                 </Box>
             </Flex>
             <BarPlayer />
-            <ModalSetting opened={settingOpened} onClose={() => setSettingOpened(false)} />
         </Stack>
     );
 };

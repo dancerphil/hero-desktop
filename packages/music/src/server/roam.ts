@@ -4,6 +4,9 @@ import { getMusicRegionBilibili, getRelatedBilibili, searchBilibili } from './bi
 
 const EVENT_LIMIT = 500;
 const RECENT_LIMIT = 100;
+const HALF_LIFE_DAYS = 30;
+const EARLY_SKIP_MS = 30_000;
+const WEIGHTS = { like: 3, complete: 1, earlySkip: -3, lateSkip: -1 };
 const NOISE_TAGS = new Set([
     '音乐', '音乐综合', '原创音乐', '翻唱', '演奏', 'MV', '音乐现场', '电台',
     '必剪创作', '音乐分享官', '日常', '生活', 'BGM', '打卡', 'Vlog', '分享',
@@ -88,7 +91,9 @@ const diversify = (tracks: MusicTrack[]) => {
 
 export const loadConfig = (db: DatabaseSync): MusicRoamConfig => {
     const row = db.prepare('SELECT config FROM music_setting WHERE id = 1').get() as { config: string } | undefined;
-    return row ? (JSON.parse(row.config) as MusicRoamConfig) : MUSIC_ROAM_DEFAULT_CONFIG;
+    if (!row) return MUSIC_ROAM_DEFAULT_CONFIG;
+    const parsed = JSON.parse(row.config) as Partial<MusicRoamConfig>;
+    return { exploration: parsed.exploration ?? MUSIC_ROAM_DEFAULT_CONFIG.exploration };
 };
 
 export const saveConfig = (db: DatabaseSync, config: MusicRoamConfig) => {
@@ -115,14 +120,14 @@ export const roam = async (db: DatabaseSync): Promise<MusicTrack[]> => {
     const affinity = new Map<string, number>();
     const bvidWeights = new Map<string, number>();
     for (const favorite of favorites) {
-        addWeight(bvidWeights, [favorite.bvid, config.weights.like]);
-        for (const key of features(favorite)) addWeight(affinity, [key, config.weights.like]);
+        addWeight(bvidWeights, [favorite.bvid, WEIGHTS.like]);
+        for (const key of features(favorite)) addWeight(affinity, [key, WEIGHTS.like]);
     }
     for (const event of events) {
-        const decay = 0.5 ** (event.ageDays / config.halfLifeDays);
+        const decay = 0.5 ** (event.ageDays / HALF_LIFE_DAYS);
         const base = event.type === 'complete'
-            ? config.weights.complete
-            : (event.positionMs < config.earlySkipSeconds * 1000 ? config.weights.earlySkip : config.weights.lateSkip);
+            ? WEIGHTS.complete
+            : (event.positionMs < EARLY_SKIP_MS ? WEIGHTS.earlySkip : WEIGHTS.lateSkip);
         const weight = base * decay;
         if (event.type === 'complete' && !skippedBvids.has(event.bvid)) addWeight(bvidWeights, [event.bvid, weight]);
         for (const key of features(event)) addWeight(affinity, [key, weight]);

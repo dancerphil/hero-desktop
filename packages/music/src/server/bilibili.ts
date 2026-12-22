@@ -3,36 +3,21 @@ import type { MusicTrack } from '../shared/music.js';
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const REFERER = 'https://www.bilibili.com/';
 const MUSIC_TIDS = new Set([3, 28, 29, 30, 31, 59, 130, 193, 267]);
+const STREAM_TTL_MS = 10 * 60 * 1000;
 
 const cache = { buvid3: '' };
+const streamCache = new Map<string, { urls: string[]; mimeType: string; expiresAt: number }>();
 
 interface BilibiliSearchVideo {
-    bvid: string;
-    title: string;
-    author: string;
-    pic: string;
-    duration: string;
-    tag: string;
-    typename: string;
+    bvid: string; title: string; author: string; pic: string; duration: string; tag: string; typename: string;
 }
 
 interface BilibiliArchive {
-    bvid: string;
-    cid: number;
-    videos: number;
-    tid: number;
-    tname: string;
-    pic: string;
-    title: string;
-    duration: number;
-    owner: { name: string };
+    bvid: string; cid: number; videos: number; tid: number; tname: string; pic: string; title: string; duration: number; owner: { name: string };
 }
 
 interface BilibiliPage {
-    cid: number;
-    page: number;
-    part: string;
-    duration: number;
+    cid: number; page: number; part: string; duration: number;
 }
 
 const fetchJson = async <T>(url: string, headers: Record<string, string>) => {
@@ -53,11 +38,7 @@ const getBuvid3 = async () => {
 
 const bilibiliGet = async <T>(url: string) => {
     const buvid3 = await getBuvid3();
-    return fetchJson<{ data: T }>(url, {
-        'User-Agent': USER_AGENT,
-        'Referer': REFERER,
-        'Cookie': `buvid3=${buvid3}`,
-    });
+    return fetchJson<{ data: T }>(url, { 'User-Agent': USER_AGENT, 'Referer': REFERER, 'Cookie': `buvid3=${buvid3}` });
 };
 
 const parseDuration = (text: string) => text.split(':').reduce((total, part) => total * 60 + Number(part), 0);
@@ -92,8 +73,7 @@ const expandMusicArchives = async (archives: BilibiliArchive[]) => {
                 duration: archive.duration,
                 tags: archive.tname ? [archive.tname] : [],
             };
-            if (archive.videos <= 1 && archive.cid > 0) return [{ ...base, cid: archive.cid, page: 1 }];
-            return expandPages(base);
+            return archive.videos <= 1 && archive.cid > 0 ? [{ ...base, cid: archive.cid, page: 1 }] : expandPages(base);
         }),
     );
     return groups.flat();
@@ -125,9 +105,7 @@ export const getRelatedBilibili = async (bvid: string): Promise<MusicTrack[]> =>
 };
 
 export const getMusicRegionBilibili = async (): Promise<MusicTrack[]> => {
-    const data = await bilibiliGet<{ archives?: BilibiliArchive[] }>(
-        'https://api.bilibili.com/x/web-interface/dynamic/region?rid=3&ps=30',
-    );
+    const data = await bilibiliGet<{ archives?: BilibiliArchive[] }>('https://api.bilibili.com/x/web-interface/dynamic/region?rid=3&ps=30');
     return expandMusicArchives(data.data.archives ?? []);
 };
 
@@ -137,12 +115,34 @@ const resolveCid = async (input: { bvid: string; cid: number }) => {
     return view.data.cid;
 };
 
-export const getBilibiliStream = async (input: { bvid: string; cid: number }) => {
+const getStreamUrls = async (input: { bvid: string; cid: number }) => {
+    const key = `${input.bvid}:${input.cid}`;
+    const cached = streamCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached;
     const cid = await resolveCid(input);
-    const playurl = await bilibiliGet<{ dash?: { audio: { bandwidth: number; baseUrl: string }[] } }>(
+    const playurl = await bilibiliGet<{ dash?: { audio: { bandwidth: number; baseUrl: string; backupUrl?: string[]; mimeType?: string }[] } }>(
         `https://api.bilibili.com/x/player/playurl?bvid=${encodeURIComponent(input.bvid)}&cid=${cid}&fnval=16`,
     );
     const audio = playurl.data.dash?.audio.toSorted((a, b) => b.bandwidth - a.bandwidth)[0];
     if (!audio) return null;
-    return { url: audio.baseUrl, headers: { 'Referer': REFERER, 'User-Agent': USER_AGENT } };
+    const entry = {
+        urls: [audio.baseUrl, ...(audio.backupUrl ?? [])],
+        mimeType: audio.mimeType || 'audio/mp4',
+        expiresAt: Date.now() + STREAM_TTL_MS,
+    };
+    streamCache.set(key, entry);
+    return entry;
+};
+
+export const fetchBilibiliAudio = async (input: { bvid: string; cid: number; range?: string }) => {
+    const entry = await getStreamUrls(input);
+    if (!entry) return null;
+    const headers: Record<string, string> = { 'Referer': REFERER, 'User-Agent': USER_AGENT };
+    if (input.range) headers.Range = input.range;
+    for (const url of entry.urls) {
+        const upstream = await fetch(url, { headers });
+        if (upstream.ok) return { upstream, mimeType: entry.mimeType };
+    }
+    streamCache.delete(`${input.bvid}:${input.cid}`);
+    return null;
 };

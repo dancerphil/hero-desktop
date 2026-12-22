@@ -5,7 +5,7 @@ import url from 'node:url';
 import { serve } from '@hono/node-server';
 import { createApp } from '../src/server/app.js';
 
-const PORT = 4008;
+const PORT = Number(process.env.PORT ?? 0);
 
 const MIME_TYPES: Record<string, string> = {
     '.html': 'text/html; charset=utf-8',
@@ -44,6 +44,6 @@ const app = createApp({
     staticHandler: sea.isSea() ? createSeaStaticHandler() : createDiskStaticHandler(),
 });
 
-serve({ fetch: app.fetch, hostname: '127.0.0.1', port: PORT }, () => {
-    console.log(`[sidecar] listening on 127.0.0.1:${PORT}`);
+serve({ fetch: app.fetch, hostname: '127.0.0.1', port: PORT }, (info) => {
+    console.log(`[sidecar] listening on 127.0.0.1:${info.port}`);
 });

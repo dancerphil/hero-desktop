@@ -24,24 +24,8 @@ export interface MusicEventInput {
 
 export interface MusicRoamConfig {
     exploration: number;
-    halfLifeDays: number;
-    earlySkipSeconds: number;
-    weights: {
-        like: number;
-        complete: number;
-        earlySkip: number;
-        lateSkip: number;
-    };
 }
 
 export const MUSIC_ROAM_DEFAULT_CONFIG: MusicRoamConfig = {
     exploration: 0.2,
-    halfLifeDays: 30,
-    earlySkipSeconds: 30,
-    weights: {
-        like: 3,
-        complete: 1,
-        earlySkip: -3,
-        lateSkip: -1,
-    },
 };

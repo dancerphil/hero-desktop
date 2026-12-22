@@ -11,7 +11,7 @@
     "dev:music": "concurrently -n web,server -c cyan,green \"pnpm --filter @hero-desktop/music dev\" \"pnpm --filter @hero-desktop/music dev:server\"",
     "dev:music:desktop": "pnpm --filter @hero-desktop/music build:sidecar && pnpm --filter @hero-desktop/music tauri dev",
     "build:music": "pnpm --filter @hero-desktop/music build",
-    "release:music": "pnpm --filter @hero-desktop/music release",
+    "deploy:music": "pnpm --filter @hero-desktop/music run deploy",
     "lint": "eslint .",
     "lint-type": "pnpm -r --if-present run lint-type"
   },

@@ -1,6 +1,6 @@
 {
   "name": "@hero-desktop/music",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,7 @@
     "build": "pnpm build:sidecar && sh -c 'if [ -f ../../.env ]; then set -a; . ../../.env; set +a; fi; exec tauri build --target aarch64-apple-darwin --bundles app'",
     "manifest": "tsx scripts/latest.ts",
     "upload": "tsx scripts/upload.ts",
-    "release": "pnpm build && pnpm manifest && pnpm upload",
+    "deploy": "pnpm build && pnpm manifest && pnpm upload",
     "lint-type": "tsc -p tsconfig.json && tsc -p tsconfig.server.json"
   },
   "dependencies": {

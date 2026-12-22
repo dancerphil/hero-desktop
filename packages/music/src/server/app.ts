@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { Hono, type Context } from 'hono';
 import type { MusicEventInput, MusicRoamConfig, MusicTrack } from '../shared/music.js';
-import { getBilibiliStream, searchBilibili } from './bilibili.js';
+import { fetchBilibiliAudio, searchBilibili } from './bilibili.js';
 import { openDb } from './db.js';
 import { loadConfig, roam, saveConfig } from './roam.js';
 
@@ -93,21 +93,19 @@ export const createApp = (options: CreateAppOptions = {}) => {
             return c.json({ ok: true });
         })
         .get('/stream/:bvid/:cid', async (c) => {
-            const stream = await getBilibiliStream({
+            const result = await fetchBilibiliAudio({
                 bvid: c.req.param('bvid'),
                 cid: Number(c.req.param('cid')),
+                range: c.req.header('Range'),
             });
-            if (!stream) return c.json({ error: '无可用音频' }, 404);
-            const range = c.req.header('Range');
-            const upstream = await fetch(stream.url, {
-                headers: range ? { ...stream.headers, Range: range } : stream.headers,
-            });
+            if (!result) return c.json({ error: '无可用音频' }, 404);
             const headers = new Headers();
             for (const name of PROXIED_HEADERS) {
-                const value = upstream.headers.get(name);
+                const value = result.upstream.headers.get(name);
                 if (value) headers.set(name, value);
             }
-            return new Response(upstream.body, { status: upstream.status, headers });
+            headers.set('content-type', result.mimeType);
+            return new Response(result.upstream.body, { status: result.upstream.status, headers });
         });
 
     const app = new Hono()
