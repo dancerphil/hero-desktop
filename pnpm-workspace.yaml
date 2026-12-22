@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+allowBuilds:
+  esbuild: true
+  workerd: false
+minimumReleaseAgeExclude:
+  - '@hero-u/tsconfig@1.0.0'

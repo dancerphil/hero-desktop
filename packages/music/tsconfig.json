@@ -1,0 +1,9 @@
+{
+  "extends": "@hero-u/tsconfig",
+  "compilerOptions": {
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"]
+  },
+  "include": ["src/web/**/*", "src/shared/**/*"]
+}

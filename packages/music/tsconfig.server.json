@@ -1,0 +1,8 @@
+{
+  "extends": "@hero-u/tsconfig",
+  "compilerOptions": {
+    "lib": ["esnext"],
+    "types": ["node"]
+  },
+  "include": ["src/server/**/*", "src/shared/**/*", "sidecar/**/*", "scripts/**/*"]
+}

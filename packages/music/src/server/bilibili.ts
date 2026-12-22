@@ -1,0 +1,148 @@
+import type { MusicTrack } from '../shared/music.js';
+
+const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const REFERER = 'https://www.bilibili.com/';
+const MUSIC_TIDS = new Set([3, 28, 29, 30, 31, 59, 130, 193, 267]);
+
+const cache = { buvid3: '' };
+
+interface BilibiliSearchVideo {
+    bvid: string;
+    title: string;
+    author: string;
+    pic: string;
+    duration: string;
+    tag: string;
+    typename: string;
+}
+
+interface BilibiliArchive {
+    bvid: string;
+    cid: number;
+    videos: number;
+    tid: number;
+    tname: string;
+    pic: string;
+    title: string;
+    duration: number;
+    owner: { name: string };
+}
+
+interface BilibiliPage {
+    cid: number;
+    page: number;
+    part: string;
+    duration: number;
+}
+
+const fetchJson = async <T>(url: string, headers: Record<string, string>) => {
+    const response = await fetch(url, { headers });
+    if (!response.ok) throw new Error(`${response.status} ${url}`);
+    return response.json() as Promise<T>;
+};
+
+const getBuvid3 = async () => {
+    if (cache.buvid3) return cache.buvid3;
+    const spi = await fetchJson<{ data: { b_3: string } }>('https://api.bilibili.com/x/frontend/finger/spi', {
+        'User-Agent': USER_AGENT,
+        'Referer': REFERER,
+    });
+    cache.buvid3 = spi.data.b_3;
+    return cache.buvid3;
+};
+
+const bilibiliGet = async <T>(url: string) => {
+    const buvid3 = await getBuvid3();
+    return fetchJson<{ data: T }>(url, {
+        'User-Agent': USER_AGENT,
+        'Referer': REFERER,
+        'Cookie': `buvid3=${buvid3}`,
+    });
+};
+
+const parseDuration = (text: string) => text.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+const normalizeCover = (pic: string) => (pic ? pic.replace(/^(https?:)?\/\//, 'https://') : null);
+
+const expandPages = async (base: Omit<MusicTrack, 'cid' | 'page'>): Promise<MusicTrack[]> => {
+    const { data: pages } = await bilibiliGet<BilibiliPage[] | undefined>(
+        `https://api.bilibili.com/x/player/pagelist?bvid=${encodeURIComponent(base.bvid)}`,
+    );
+    if (!pages?.length) return [];
+    if (pages.length === 1) {
+        const [only] = pages;
+        return [{ ...base, cid: only.cid, page: only.page, duration: only.duration || base.duration }];
+    }
+    return pages.map(part => ({
+        ...base,
+        cid: part.cid,
+        page: part.page,
+        title: part.part ? `${base.title} - ${part.part}` : `${base.title} - P${part.page}`,
+        duration: part.duration,
+    }));
+};
+
+const expandMusicArchives = async (archives: BilibiliArchive[]) => {
+    const groups = await Promise.all(
+        archives.filter(item => MUSIC_TIDS.has(item.tid)).map((archive) => {
+            const base = {
+                bvid: archive.bvid,
+                title: archive.title,
+                artist: archive.owner.name,
+                cover: normalizeCover(archive.pic),
+                duration: archive.duration,
+                tags: archive.tname ? [archive.tname] : [],
+            };
+            if (archive.videos <= 1 && archive.cid > 0) return [{ ...base, cid: archive.cid, page: 1 }];
+            return expandPages(base);
+        }),
+    );
+    return groups.flat();
+};
+
+export const searchBilibili = async (query: string, options: { tids?: number; page?: number } = {}): Promise<MusicTrack[]> => {
+    const params = new URLSearchParams({ search_type: 'video', keyword: query });
+    if (options.tids) params.set('tids', String(options.tids));
+    if (options.page && options.page > 1) params.set('page', String(options.page));
+    const data = await bilibiliGet<{ result?: BilibiliSearchVideo[] }>(`https://api.bilibili.com/x/web-interface/search/type?${params}`);
+    const groups = await Promise.all(
+        (data.data.result ?? []).map(video => expandPages({
+            bvid: video.bvid,
+            title: video.title.replaceAll(/<[^>]+>/g, ''),
+            artist: video.author,
+            cover: normalizeCover(video.pic),
+            duration: parseDuration(video.duration),
+            tags: [video.typename, ...video.tag.split(',')].filter(Boolean),
+        })),
+    );
+    return groups.flat();
+};
+
+export const getRelatedBilibili = async (bvid: string): Promise<MusicTrack[]> => {
+    const data = await bilibiliGet<BilibiliArchive[] | undefined>(
+        `https://api.bilibili.com/x/web-interface/archive/related?bvid=${encodeURIComponent(bvid)}`,
+    );
+    return expandMusicArchives(data.data ?? []);
+};
+
+export const getMusicRegionBilibili = async (): Promise<MusicTrack[]> => {
+    const data = await bilibiliGet<{ archives?: BilibiliArchive[] }>(
+        'https://api.bilibili.com/x/web-interface/dynamic/region?rid=3&ps=30',
+    );
+    return expandMusicArchives(data.data.archives ?? []);
+};
+
+const resolveCid = async (input: { bvid: string; cid: number }) => {
+    if (input.cid > 0) return input.cid;
+    const view = await bilibiliGet<{ cid: number }>(`https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(input.bvid)}`);
+    return view.data.cid;
+};
+
+export const getBilibiliStream = async (input: { bvid: string; cid: number }) => {
+    const cid = await resolveCid(input);
+    const playurl = await bilibiliGet<{ dash?: { audio: { bandwidth: number; baseUrl: string }[] } }>(
+        `https://api.bilibili.com/x/player/playurl?bvid=${encodeURIComponent(input.bvid)}&cid=${cid}&fnval=16`,
+    );
+    const audio = playurl.data.dash?.audio.toSorted((a, b) => b.bandwidth - a.bandwidth)[0];
+    if (!audio) return null;
+    return { url: audio.baseUrl, headers: { 'Referer': REFERER, 'User-Agent': USER_AGENT } };
+};

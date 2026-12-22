@@ -1,0 +1,8 @@
+node_modules
+dist
+release
+*.tsbuildinfo
+.env
+packages/*/src-tauri/target
+packages/*/src-tauri/binaries/*
+!packages/*/src-tauri/binaries/.gitkeep
