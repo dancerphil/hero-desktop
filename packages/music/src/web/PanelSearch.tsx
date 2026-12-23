@@ -1,24 +1,16 @@
-import { useState } from 'react';
-import { Button, Center, Group, Stack, Text, TextInput } from '@mantine/core';
+import { Button, Center, Group, Loader, Stack, Text, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
-import type { MusicTrack } from '../shared/music';
-import { apiSearchMusic } from './api';
 import { ListTrack } from './ListTrack';
 import { useMusicStore } from './store';
+import { useSearchStore } from './storeSearch';
 
 export const PanelSearch = () => {
-    const [keyword, setKeyword] = useState('');
-    const [tracks, setTracks] = useState<MusicTrack[]>([]);
-    const [loading, setLoading] = useState(false);
+    const keyword = useSearchStore(state => state.keyword);
+    const tracks = useSearchStore(state => state.tracks);
+    const loading = useSearchStore(state => state.loading);
+    const setKeyword = useSearchStore(state => state.setKeyword);
+    const search = useSearchStore(state => state.search);
     const playTracks = useMusicStore(state => state.playTracks);
-
-    const search = async () => {
-        const q = keyword.trim();
-        if (!q) return;
-        setLoading(true);
-        setTracks(await apiSearchMusic(q));
-        setLoading(false);
-    };
 
     return (
         <Stack h="100%" gap={0}>
@@ -45,7 +37,7 @@ export const PanelSearch = () => {
                     <ListTrack tracks={tracks} onPlay={index => playTracks({ tracks, index, roaming: false })} />
                 ) : (
                     <Center h="100%">
-                        <Text c="dimmed" size="sm">输入关键词搜索 B 站音频。</Text>
+                        {loading ? <Loader size="sm" /> : <Text c="dimmed" size="sm">输入关键词搜索 B 站音频。</Text>}
                     </Center>
                 )}
             </div>

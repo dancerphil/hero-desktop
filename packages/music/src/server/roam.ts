@@ -80,7 +80,7 @@ const diversify = (tracks: MusicTrack[]) => {
     for (const track of tracks) {
         const bv = bvidCounts.get(track.bvid) ?? 0;
         const ar = artistCounts.get(track.artist) ?? 0;
-        if (bv >= 2 || ar >= 3) continue;
+        if (bv >= 1 || ar >= 3) continue;
         bvidCounts.set(track.bvid, bv + 1);
         artistCounts.set(track.artist, ar + 1);
         result.push(track);
@@ -92,15 +92,15 @@ const diversify = (tracks: MusicTrack[]) => {
 export const loadConfig = (db: DatabaseSync): MusicRoamConfig => {
     const row = db.prepare('SELECT config FROM music_setting WHERE id = 1').get() as { config: string } | undefined;
     if (!row) return MUSIC_ROAM_DEFAULT_CONFIG;
-    const parsed = JSON.parse(row.config) as Partial<MusicRoamConfig>;
-    return { exploration: parsed.exploration ?? MUSIC_ROAM_DEFAULT_CONFIG.exploration };
+    return { ...MUSIC_ROAM_DEFAULT_CONFIG, ...(JSON.parse(row.config) as Partial<MusicRoamConfig>) };
 };
 
-export const saveConfig = (db: DatabaseSync, config: MusicRoamConfig) => {
+export const saveConfig = (db: DatabaseSync, patch: Partial<MusicRoamConfig>) => {
+    const next = { ...loadConfig(db), ...patch };
     db.prepare(
         `INSERT INTO music_setting (id, config) VALUES (1, ?)
          ON CONFLICT (id) DO UPDATE SET config = excluded.config`,
-    ).run(JSON.stringify(config));
+    ).run(JSON.stringify(next));
 };
 
 export const roam = async (db: DatabaseSync): Promise<MusicTrack[]> => {

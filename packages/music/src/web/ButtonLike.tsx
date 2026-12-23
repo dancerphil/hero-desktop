@@ -7,7 +7,7 @@ interface ButtonLikeProps {
 }
 
 export const ButtonLike = ({ liked, onClick }: ButtonLikeProps) => (
-    <ActionIcon variant="subtle" size="sm" color={liked ? 'red' : 'gray'} onClick={onClick}>
+    <ActionIcon variant="subtle" size="md" color={liked ? 'red' : 'gray'} onClick={onClick}>
         {liked ? <IconHeartFilled size={16} /> : <IconHeart size={16} />}
     </ActionIcon>
 );

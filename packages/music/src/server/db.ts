@@ -10,7 +10,10 @@ CREATE TABLE IF NOT EXISTS music_favorite (
   bvid TEXT NOT NULL,
   cid INTEGER NOT NULL,
   page INTEGER NOT NULL DEFAULT 1,
+  page_count INTEGER NOT NULL DEFAULT 1,
   title TEXT NOT NULL,
+  album_title TEXT NOT NULL DEFAULT '',
+  part_title TEXT NOT NULL DEFAULT '',
   artist TEXT NOT NULL,
   cover TEXT,
   duration INTEGER NOT NULL,
@@ -39,7 +42,10 @@ CREATE TABLE IF NOT EXISTS music_history (
   bvid TEXT NOT NULL,
   cid INTEGER NOT NULL,
   page INTEGER NOT NULL DEFAULT 1,
+  page_count INTEGER NOT NULL DEFAULT 1,
   title TEXT NOT NULL,
+  album_title TEXT NOT NULL DEFAULT '',
+  part_title TEXT NOT NULL DEFAULT '',
   artist TEXT NOT NULL,
   cover TEXT,
   duration INTEGER NOT NULL,
@@ -79,6 +85,17 @@ const migrate = (db: DatabaseSync) => {
     }
     if (!hasColumn({ db, table: 'music_event', column: 'cid' })) {
         db.exec('ALTER TABLE music_event ADD COLUMN cid INTEGER NOT NULL DEFAULT 0');
+    }
+    for (const table of ['music_favorite', 'music_history']) {
+        if (!hasColumn({ db, table, column: 'page_count' })) {
+            db.exec(`ALTER TABLE ${table} ADD COLUMN page_count INTEGER NOT NULL DEFAULT 1`);
+        }
+        if (!hasColumn({ db, table, column: 'album_title' })) {
+            db.exec(`ALTER TABLE ${table} ADD COLUMN album_title TEXT NOT NULL DEFAULT ''`);
+        }
+        if (!hasColumn({ db, table, column: 'part_title' })) {
+            db.exec(`ALTER TABLE ${table} ADD COLUMN part_title TEXT NOT NULL DEFAULT ''`);
+        }
     }
 };
 

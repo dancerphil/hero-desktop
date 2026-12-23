@@ -1,11 +1,20 @@
-import { ActionIcon, Box, Group, Image, Slider, Stack, Text } from '@mantine/core';
-import { IconPlayerPause, IconPlayerPlay, IconPlayerSkipForward, IconVolume, IconVolumeOff } from '@tabler/icons-react';
-import { trackKey } from '../shared/music';
+import { ActionIcon, Box, Group, Image, Slider, Stack, Text, Tooltip } from '@mantine/core';
+import { IconArrowsShuffle, IconPlayerPause, IconPlayerPlay, IconPlayerSkipForward, IconRepeat, IconRepeatOnce, IconVolume, IconVolumeOff } from '@tabler/icons-react';
+import { trackKey, type MusicPlayMode } from '../shared/music';
 import { apiOpenTrack } from './api';
+import { ButtonAlbum } from './ButtonAlbum';
 import { ButtonLike } from './ButtonLike';
 import { ButtonOpen } from './ButtonOpen';
 import { formatDuration } from './format';
 import { useMusicStore } from './store';
+import { useSearchStore } from './storeSearch';
+import { useSettingStore } from './storeSetting';
+
+const PLAY_MODE_META: Record<MusicPlayMode, { label: string; icon: typeof IconRepeat }> = {
+    list: { label: '列表循环', icon: IconRepeat },
+    shuffle: { label: '随机播放', icon: IconArrowsShuffle },
+    single: { label: '单曲循环', icon: IconRepeatOnce },
+};
 
 export const BarPlayer = () => {
     const track = useMusicStore(state => state.queue[state.index]);
@@ -19,6 +28,10 @@ export const BarPlayer = () => {
     const seek = useMusicStore(state => state.seek);
     const setVolume = useMusicStore(state => state.setVolume);
     const toggleLike = useMusicStore(state => state.toggleLike);
+    const openAlbum = useSearchStore(state => state.openAlbum);
+    const playMode = useSettingStore(state => state.playMode);
+    const cyclePlayMode = useSettingStore(state => state.cyclePlayMode);
+    const { label: modeLabel, icon: ModeIcon } = PLAY_MODE_META[playMode];
 
     return (
         <Group
@@ -32,7 +45,7 @@ export const BarPlayer = () => {
                 backgroundColor: 'var(--mantine-color-body)',
             }}
         >
-            <Group w={260} gap="sm" wrap="nowrap" style={{ flexShrink: 0 }}>
+            <Group w={280} gap="sm" wrap="nowrap" style={{ flexShrink: 0 }}>
                 {track?.cover ? (
                     <Image
                         src={track.cover}
@@ -51,6 +64,7 @@ export const BarPlayer = () => {
                 </Stack>
                 {track && (
                     <Group gap={4} wrap="nowrap">
+                        <ButtonAlbum disabled={track.pageCount <= 1} onClick={() => void openAlbum(track)} />
                         <ButtonOpen onClick={() => void apiOpenTrack(track)} />
                         <ButtonLike liked={liked} onClick={() => void toggleLike(track)} />
                     </Group>
@@ -59,10 +73,15 @@ export const BarPlayer = () => {
 
             <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
                 <Group justify="center" gap="sm">
+                    <Tooltip label={modeLabel} withArrow>
+                        <ActionIcon variant="subtle" radius="xl" size="md" color="gray" onClick={cyclePlayMode}>
+                            <ModeIcon size={16} />
+                        </ActionIcon>
+                    </Tooltip>
                     <ActionIcon variant="filled" radius="xl" size="md" disabled={!track} onClick={togglePlay}>
                         {playing ? <IconPlayerPause size={16} /> : <IconPlayerPlay size={16} />}
                     </ActionIcon>
-                    <ActionIcon variant="subtle" color="gray" disabled={!track} onClick={() => void skip()}>
+                    <ActionIcon variant="subtle" radius="xl" size="md" color="gray" disabled={!track} onClick={() => void skip()}>
                         <IconPlayerSkipForward size={18} />
                     </ActionIcon>
                 </Group>
@@ -87,7 +106,7 @@ export const BarPlayer = () => {
             </Stack>
 
             <Group w={120} gap="xs" wrap="nowrap" justify="flex-end" style={{ flexShrink: 0 }}>
-                <ActionIcon variant="subtle" size="sm" color="gray" onClick={() => setVolume(volume > 0 ? 0 : 0.8)}>
+                <ActionIcon variant="subtle" size="sm" color="gray" onClick={() => setVolume(volume > 0 ? 0 : 0.8, true)}>
                     {volume > 0 ? <IconVolume size={16} /> : <IconVolumeOff size={16} />}
                 </ActionIcon>
                 <Slider
@@ -98,7 +117,8 @@ export const BarPlayer = () => {
                     max={1}
                     step={0.02}
                     value={volume}
-                    onChange={setVolume}
+                    onChange={value => setVolume(value)}
+                    onChangeEnd={value => setVolume(value, true)}
                 />
             </Group>
         </Group>

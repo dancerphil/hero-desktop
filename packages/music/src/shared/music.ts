@@ -2,7 +2,10 @@ export interface MusicTrack {
     bvid: string;
     cid: number;
     page: number;
+    pageCount: number;
     title: string;
+    albumTitle: string;
+    partTitle: string;
     artist: string;
     cover: string | null;
     duration: number;
@@ -22,10 +25,18 @@ export interface MusicEventInput {
     positionMs: number;
 }
 
+export type MusicPlayMode = 'list' | 'shuffle' | 'single';
+
 export interface MusicRoamConfig {
     exploration: number;
+    volume: number;
+    primaryColor: string;
+    playMode: MusicPlayMode;
 }
 
 export const MUSIC_ROAM_DEFAULT_CONFIG: MusicRoamConfig = {
     exploration: 0.2,
+    volume: 0.8,
+    primaryColor: 'blue',
+    playMode: 'list',
 };

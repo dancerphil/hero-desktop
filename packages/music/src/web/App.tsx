@@ -7,18 +7,21 @@ import { PanelRoam } from './PanelRoam';
 import { PanelSearch } from './PanelSearch';
 import { SidebarNav } from './SidebarNav';
 import { useMusicStore } from './store';
+import { useSettingStore } from './storeSetting';
 
 export const App = () => {
     const tab = useMusicStore(state => state.tab);
+    const loadSetting = useSettingStore(state => state.loadSetting);
     const loadFavorites = useMusicStore(state => state.loadFavorites);
     const loadHistory = useMusicStore(state => state.loadHistory);
     const togglePlay = useMusicStore(state => state.togglePlay);
     const skip = useMusicStore(state => state.skip);
 
     useEffect(() => {
+        void loadSetting();
         void loadFavorites();
         void loadHistory();
-    }, [loadFavorites, loadHistory]);
+    }, [loadFavorites, loadHistory, loadSetting]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {

@@ -1,11 +1,12 @@
 import { create } from 'zustand';
-import { trackKey, type MusicEventType, type MusicTrack } from '../shared/music';
-import { apiClearHistory, apiDeleteFavorite, apiGetFavorites, apiGetHistory, apiPostEvent, apiPostFavorite, apiPostHistory, apiRoamMusic } from './api';
+import { MUSIC_ROAM_DEFAULT_CONFIG, trackKey, type MusicEventType, type MusicTrack } from '../shared/music';
+import { apiClearHistory, apiDeleteFavorite, apiDeleteFavoriteAlbum, apiGetFavorites, apiGetHistory, apiPostEvent, apiPostFavorite, apiPostFavoriteAlbum, apiPostHistory, apiPutSetting, apiRoamMusic } from './api';
+import { useSettingStore } from './storeSetting';
 
 export type MusicTab = 'roam' | 'search' | 'favorite' | 'history';
 
 const audio = new Audio();
-audio.volume = 0.8;
+audio.volume = MUSIC_ROAM_DEFAULT_CONFIG.volume;
 
 interface MusicState {
     tab: MusicTab;
@@ -29,17 +30,20 @@ interface MusicState {
     togglePlay: () => void;
     skip: () => Promise<void>;
     seek: (seconds: number) => void;
-    setVolume: (volume: number) => void;
+    setVolume: (volume: number, persist?: boolean) => void;
     toggleLike: (track: MusicTrack) => Promise<void>;
+    toggleLikeAlbum: (input: { bvid: string; liked: boolean }) => Promise<void>;
 }
 
-const streamUrl = (track: Pick<MusicTrack, 'bvid' | 'cid'>) =>
-    `/api/music/stream/${encodeURIComponent(track.bvid)}/${track.cid}`;
+const streamUrl = (track: Pick<MusicTrack, 'bvid' | 'cid'>) => `/api/music/stream/${encodeURIComponent(track.bvid)}/${track.cid}`;
 
 export const useMusicStore = create<MusicState>((set, get) => {
+    let playToken = 0;
+
     const load = (index: number) => {
         const track = get().queue[index];
         if (!track) return;
+        playToken += 1;
         const key = trackKey(track);
         const history = [track, ...get().history.filter(item => trackKey(item) !== key)].slice(0, 200);
         set({ index, currentTime: 0, duration: track.duration, history });
@@ -48,32 +52,30 @@ export const useMusicStore = create<MusicState>((set, get) => {
         void apiPostHistory(track);
     };
 
-    const record = async (type: MusicEventType) => {
-        const track = get().queue[get().index];
-        if (!track) return;
-        await apiPostEvent({
-            bvid: track.bvid,
-            cid: track.cid,
-            artist: track.artist,
-            tags: track.tags,
-            type,
-            positionMs: Math.round(audio.currentTime * 1000),
-        });
-    };
-
-    const advance = async () => {
+    const advance = async (token: number) => {
         const { queue, index, roaming } = get();
+        if (queue.length === 0) return audio.pause();
+        if (useSettingStore.getState().playMode === 'shuffle' && queue.length > 1) {
+            return load((index + 1 + Math.floor(Math.random() * (queue.length - 1))) % queue.length);
+        }
         if (index + 1 < queue.length) return load(index + 1);
-        if (!roaming) return audio.pause();
+        if (!roaming) return load(0);
         const tracks = await apiRoamMusic();
+        if (token !== playToken) return;
         if (tracks.length === 0) return audio.pause();
         set({ queue: tracks, roamTracks: tracks });
         load(0);
     };
 
-    const finish = async (type: MusicEventType) => {
-        await record(type);
-        await advance();
+    const finish = async (type: MusicEventType): Promise<void> => {
+        const token = playToken;
+        const track = get().queue[get().index];
+        if (track) void apiPostEvent({ bvid: track.bvid, cid: track.cid, artist: track.artist, tags: track.tags, type, positionMs: Math.round(audio.currentTime * 1000) });
+        if (type === 'complete' && useSettingStore.getState().playMode === 'single') {
+            audio.currentTime = 0;
+            void audio.play();
+        }
+        else await advance(token);
     };
 
     audio.addEventListener('play', () => set({ playing: true }));
@@ -83,7 +85,7 @@ export const useMusicStore = create<MusicState>((set, get) => {
         if (Number.isFinite(audio.duration) && audio.duration > 0) set({ duration: audio.duration });
     });
     audio.addEventListener('ended', () => void finish('complete'));
-    audio.addEventListener('error', () => void advance());
+    audio.addEventListener('error', () => void advance(playToken));
 
     return {
         tab: 'roam',
@@ -95,7 +97,7 @@ export const useMusicStore = create<MusicState>((set, get) => {
         playing: false,
         currentTime: 0,
         duration: 0,
-        volume: 0.8,
+        volume: MUSIC_ROAM_DEFAULT_CONFIG.volume,
         favorites: [],
         history: [],
         setTab: tab => set({ tab }),
@@ -110,35 +112,38 @@ export const useMusicStore = create<MusicState>((set, get) => {
             load(index);
         },
         startRoam: async () => {
+            if (get().loadingRoam) return;
             set({ loadingRoam: true });
             const tracks = await apiRoamMusic();
             set({ loadingRoam: false });
-            if (tracks.length > 0) set({ roamTracks: tracks });
+            if (tracks.length === 0) return;
+            set({ roamTracks: tracks });
+            if (get().index < 0) get().playTracks({ tracks, index: 0, roaming: true });
         },
-        togglePlay: () => {
-            if (!audio.src) return;
-            if (audio.paused) void audio.play();
-            else audio.pause();
-        },
+        togglePlay: () => { if (audio.src) void (audio.paused ? audio.play() : audio.pause()); },
         skip: () => finish('skip'),
         seek: (seconds) => {
             audio.currentTime = seconds;
             set({ currentTime: seconds });
         },
-        setVolume: (volume) => {
+        setVolume: (volume, persist = false) => {
             audio.volume = volume;
             set({ volume });
+            if (persist) void apiPutSetting({ volume });
         },
         toggleLike: async (track) => {
             const key = trackKey(track);
-            if (get().favorites.some(item => trackKey(item) === key)) {
-                await apiDeleteFavorite(track);
-                set({ favorites: get().favorites.filter(item => trackKey(item) !== key) });
-            }
-            else {
+            if (!get().favorites.some(item => trackKey(item) === key)) {
                 await apiPostFavorite(track);
-                set({ favorites: [track, ...get().favorites] });
+                return set({ favorites: [track, ...get().favorites] });
             }
+            await apiDeleteFavorite(track);
+            set({ favorites: get().favorites.filter(item => trackKey(item) !== key) });
+        },
+        toggleLikeAlbum: async ({ bvid, liked }) => {
+            if (!liked) return set({ favorites: await apiPostFavoriteAlbum(bvid) });
+            await apiDeleteFavoriteAlbum(bvid);
+            set({ favorites: get().favorites.filter(item => item.bvid !== bvid) });
         },
     };
 });

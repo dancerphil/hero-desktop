@@ -6,7 +6,7 @@ interface ButtonOpenProps {
 }
 
 export const ButtonOpen = ({ onClick }: ButtonOpenProps) => (
-    <ActionIcon variant="subtle" size="sm" color="gray" onClick={onClick}>
+    <ActionIcon variant="subtle" size="md" color="gray" onClick={onClick}>
         <IconExternalLink size={16} />
     </ActionIcon>
 );

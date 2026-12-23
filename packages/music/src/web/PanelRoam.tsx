@@ -1,21 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Button, Center, Group, Loader, Slider, Stack, Text } from '@mantine/core';
 import { IconRefresh } from '@tabler/icons-react';
-import { MUSIC_ROAM_DEFAULT_CONFIG } from '../shared/music';
-import { apiGetSetting, apiPutSetting } from './api';
 import { ListTrack } from './ListTrack';
 import { useMusicStore } from './store';
+import { useSettingStore } from './storeSetting';
 
 export const PanelRoam = () => {
     const roamTracks = useMusicStore(state => state.roamTracks);
     const loadingRoam = useMusicStore(state => state.loadingRoam);
+    const exploration = useSettingStore(state => state.exploration);
+    const setExploration = useSettingStore(state => state.setExploration);
     const startRoam = useMusicStore(state => state.startRoam);
     const playTracks = useMusicStore(state => state.playTracks);
-    const [exploration, setExploration] = useState(MUSIC_ROAM_DEFAULT_CONFIG.exploration);
-
-    useEffect(() => {
-        void apiGetSetting().then(config => setExploration(config.exploration));
-    }, []);
 
     useEffect(() => {
         const { roamTracks: current, loadingRoam: loading } = useMusicStore.getState();
@@ -42,8 +38,8 @@ export const PanelRoam = () => {
                             step={0.05}
                             styles={{ label: { top: 'calc(100% + 8px)' } }}
                             value={exploration}
-                            onChange={setExploration}
-                            onChangeEnd={value => void apiPutSetting({ exploration: value })}
+                            onChange={value => setExploration(value)}
+                            onChangeEnd={value => setExploration(value, true)}
                         />
                     </Group>
                     <Button
@@ -59,7 +55,7 @@ export const PanelRoam = () => {
             </Group>
             <div className="scroll-area" style={{ padding: 12 }}>
                 {roamTracks.length > 0 ? (
-                    <ListTrack tracks={roamTracks} onPlay={index => playTracks({ tracks: roamTracks, index, roaming: true })} />
+                    <ListTrack tracks={roamTracks} grouped={false} onPlay={index => playTracks({ tracks: roamTracks, index, roaming: true })} />
                 ) : (
                     <Center h="100%">
                         {loadingRoam ? <Loader size="sm" /> : <Text c="dimmed" size="sm">暂无推荐曲目，点击「换一批」重试。</Text>}
